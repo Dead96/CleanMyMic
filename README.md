@@ -6,7 +6,8 @@ reaches Meet / Teams / Discord. Removing other people's voices is planned (Phase
 How it works: physical mic → CleanMyMic (native Rust engine) → VB-Audio Virtual Cable → your call app uses
 **CABLE Output** as its microphone. Everything runs locally on the CPU (about 1% of one core); no telemetry.
 
-> Status: working prototype (command line + tray icon); an installer script exists (Inno Setup) but no release has been built yet. Measured on one Windows 11 laptop with a
+> Status: working prototype (command line + tray icon) with an installer that builds locally (the CI job that publishes it on a tag
+> has not run yet; release notes draft: `docs/release-notes-0.1.0.md`; how to contribute: `CONTRIBUTING.md`). Measured on one Windows 11 laptop with a
 > Bluetooth headset: about 100 ms from the microphone's capture timestamp to an app reading CABLE Output with the filter
 > off, +30 ms with a filter mode on (the Bluetooth transport before the PC is not included). See `docs/results.md`.
 
