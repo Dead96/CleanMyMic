@@ -52,6 +52,12 @@ german.TaskStartup=CleanMyMic beim Anmelden bei Windows starten
 french.TaskStartup=Lancer CleanMyMic à l'ouverture de session Windows
 spanish.TaskStartup=Iniciar CleanMyMic al iniciar sesión en Windows
 
+english.DeleteUserDataPrompt=Also delete your CleanMyMic settings, log and voiceprint (AppData\Roaming\CleanMyMic)?%n%nChoose No to keep them for a future installation.
+italian.DeleteUserDataPrompt=Vuoi eliminare anche le impostazioni, il registro e l'impronta vocale di CleanMyMic (AppData\Roaming\CleanMyMic)?%n%nScegli No per conservarli per una futura installazione.
+german.DeleteUserDataPrompt=Auch Ihre CleanMyMic-Einstellungen, das Protokoll und den Stimmabdruck löschen (AppData\Roaming\CleanMyMic)?%n%nWählen Sie Nein, um sie für eine spätere Installation zu behalten.
+french.DeleteUserDataPrompt=Supprimer aussi vos paramètres CleanMyMic, le journal et l'empreinte vocale (AppData\Roaming\CleanMyMic) ?%n%nChoisissez Non pour les conserver pour une future installation.
+spanish.DeleteUserDataPrompt=¿Eliminar también la configuración, el registro y la huella de voz de CleanMyMic (AppData\Roaming\CleanMyMic)?%n%nElige No para conservarlos para una instalación futura.
+
 [Tasks]
 Name: "startup"; Description: "{cm:TaskStartup}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
@@ -70,5 +76,36 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
-; Settings and log live in %APPDATA%\CleanMyMic and are kept on purpose (remove the folder by hand for a clean slate).
 Type: filesandordirs; Name: "{app}"
+
+[Code]
+// User data (settings, log, voiceprint, downloaded speaker model) lives in %APPDATA%\CleanMyMic, outside the install folder, and is
+// kept by default so a reinstall finds it again. It is deleted when:
+//   * the uninstaller is run with /DELETEUSERDATA (also works together with /VERYSILENT), or
+//   * the user answers Yes to the question an interactive uninstall asks.
+function DeleteUserDataRequested(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+    if CompareText(ParamStr(I), '/DELETEUSERDATA') = 0 then
+      Result := True;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  Dir: String;
+  Delete: Boolean;
+begin
+  if CurUninstallStep <> usPostUninstall then
+    Exit;
+  Dir := ExpandConstant('{userappdata}\{#MyAppName}');
+  if not DirExists(Dir) then
+    Exit;
+  Delete := DeleteUserDataRequested();
+  if (not Delete) and (not UninstallSilent()) then
+    Delete := MsgBox(CustomMessage('DeleteUserDataPrompt'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  if Delete then
+    DelTree(Dir, True, True, True);
+end;

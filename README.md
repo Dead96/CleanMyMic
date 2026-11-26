@@ -69,8 +69,10 @@ uv run python tools/build_installer.py                       # -> build\installe
 uv run python tools/build_installer.py --app-only            # only the PyInstaller folder build\dist\CleanMyMic
 ```
 The installer (about 32 MB) is per-user (no administrator rights), available in English, Italian, German, French and Spanish
-(it follows the Windows language), offers "start with Windows" and a desktop shortcut, and uninstalls cleanly (your settings in
-`%APPDATA%\CleanMyMic` are kept on purpose). It is unsigned, so SmartScreen may warn; it does not include VB-Cable (the first run
+(it follows the Windows language), offers "start with Windows" and a desktop shortcut, and uninstalls cleanly. Your data in
+`%APPDATA%\CleanMyMic` (settings, log, voiceprint, downloaded speaker model) is kept by default so a reinstall finds it; an
+interactive uninstall asks whether to delete it too, and a silent one deletes it only with the flag:
+`unins000.exe /VERYSILENT /DELETEUSERDATA`. It is unsigned, so SmartScreen may warn; it does not include VB-Cable (the first run
 guides the user to it) nor the voice-filter model (downloaded on request from the tray menu, checksum-verified).
 
 ## Privacy
