@@ -15,3 +15,18 @@ models/
 *.npy
 *.flac
 *.npz
+iso/
+
+# Driver build output (the test certificate and the signed package are local only)
+driver/x64/
+driver/**/x64/
+driver/**/Debug/
+driver/**/Release/
+*.sys
+*.cat
+*.pdb
+*.cer
+*.vhdx
+driver/stage/
+driver/tools/probe/*.exe
+driver/tools/probe/*.obj
