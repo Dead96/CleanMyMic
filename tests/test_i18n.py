@@ -116,15 +116,11 @@ def test_tray_menu_lists_the_languages_and_switching_works():
         assert len(named) == 5
         ui._menu_actions[named[1]]()  # the second named language is Italian (en, it, de, fr, es)
         assert app.s.language == "it" and i18n.get_language() == "it"
-        user32.DestroyMenu(menu)
-        for sub in ui._submenus:
-            user32.DestroyMenu(sub)
+        ui.close_menu(menu)
         menu = ui._build_menu()  # rebuilt on the next right click: now in Italian
         assert t("menu.quit") == "Esci"
         ui._menu_actions[sorted(ui._menu_actions)[6]]()  # "System default"
         assert app.s.language == ""
     finally:
-        user32.DestroyMenu(menu)
-        for sub in ui._submenus:
-            user32.DestroyMenu(sub)
+        ui.close_menu(menu)
         user32.DestroyWindow(ui.hwnd)

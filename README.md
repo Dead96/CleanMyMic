@@ -30,6 +30,9 @@ Then pick **CABLE Output** as the microphone in your call app and switch the app
 **Tray menu**: noise cancellation on/off (left click toggles too; DeepFilterNet3 at full strength), microphone
 (listed live, switching restarts the engine), hear myself in headphones (test), restart, open settings folder, quit.
 RNNoise stays available for experiments (`--mode rnnoise`) but is not in the menu.
+The menu follows the Windows light/dark theme, has an icon next to each item (switched-on items are drawn in the accent colour with
+a frame), shows the state on top (a coloured dot, the device on a second line) and the hotkey next to *Noise cancellation*. The tray
+icon shows the state by colour and shape: green = on, grey with a slash = off, blue = microphone released, red with "!" = problem.
 **Microphone only when needed**: the program does not keep your microphone open. It watches whether any app is using **CABLE Output** as
 its microphone; while none is, the microphone stays free (a Bluetooth headset can stay in its high-quality profile) and the tray icon is
 blue. When an app opens CABLE Output the engine starts within about a second, and it releases the microphone 10 s after the last app

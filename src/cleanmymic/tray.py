@@ -15,7 +15,7 @@ from ctypes import wintypes as wt
 
 import numpy as np
 
-from . import autostart, i18n
+from . import autostart, i18n, menu_style
 from .app import FilterApp
 from .i18n import t
 from .settings import app_dir
@@ -69,6 +69,12 @@ class ICONINFO(ctypes.Structure):
                 ("hbmMask", wt.HBITMAP), ("hbmColor", wt.HBITMAP)]
 
 
+class MENUITEMINFOW(ctypes.Structure):
+    _fields_ = [("cbSize", wt.UINT), ("fMask", wt.UINT), ("fType", wt.UINT), ("fState", wt.UINT), ("wID", wt.UINT),
+                ("hSubMenu", wt.HMENU), ("hbmpChecked", wt.HBITMAP), ("hbmpUnchecked", wt.HBITMAP),
+                ("dwItemData", ctypes.c_size_t), ("dwTypeData", wt.LPWSTR), ("cch", wt.UINT), ("hbmpItem", wt.HBITMAP)]
+
+
 def _sig(fn, restype, *argtypes):
     fn.restype, fn.argtypes = restype, list(argtypes)
 
@@ -89,6 +95,8 @@ _sig(user32.CreatePopupMenu, wt.HMENU)
 _sig(user32.DestroyMenu, wt.BOOL, wt.HMENU)
 _sig(user32.AppendMenuW, wt.BOOL, wt.HMENU, wt.UINT, ctypes.c_size_t, wt.LPCWSTR)
 _sig(user32.TrackPopupMenu, wt.UINT, wt.HMENU, wt.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HWND, wt.LPVOID)
+_sig(user32.GetMenuItemCount, ctypes.c_int, wt.HMENU)
+_sig(user32.SetMenuItemInfoW, wt.BOOL, wt.HMENU, wt.UINT, wt.BOOL, ctypes.POINTER(MENUITEMINFOW))
 _sig(user32.GetCursorPos, wt.BOOL, ctypes.POINTER(wt.POINT))
 _sig(user32.SetForegroundWindow, wt.BOOL, wt.HWND)
 _sig(user32.RegisterHotKey, wt.BOOL, wt.HWND, ctypes.c_int, wt.UINT, wt.UINT)
@@ -104,7 +112,12 @@ _sig(kernel32.GetModuleHandleW, wt.HMODULE, wt.LPCWSTR)
 _sig(kernel32.CreateMutexW, wt.HANDLE, wt.LPVOID, wt.BOOL, wt.LPCWSTR)
 _sig(kernel32.CloseHandle, wt.BOOL, wt.HANDLE)
 
-COLORS = {"on": (46, 160, 67), "off": (128, 128, 128), "error": (200, 50, 50), "idle": (70, 130, 200)}
+MIIM_STATE, MIIM_BITMAP, MFS_DEFAULT = 0x1, 0x80, 0x1000
+
+# State -> (colour of the round icon, mark drawn on it). Colour alone is not enough for everybody: "off" has a slash, "error" an "!".
+ICON_STATES = {"on": ((46, 160, 67), ""), "off": ((128, 128, 128), "slash"), "error": ((200, 50, 50), "alert"),
+               "idle": ((70, 130, 200), "")}
+COLORS = {state: spec[0] for state, spec in ICON_STATES.items()}
 
 
 def parse_hotkey(spec: str) -> tuple[int, int] | None:
@@ -132,24 +145,50 @@ def parse_hotkey(spec: str) -> tuple[int, int] | None:
     return mods, vk
 
 
-def make_icon(rgb: tuple[int, int, int]) -> int:
-    """32x32 round icon with a white microphone glyph; returns an HICON (caller destroys it)."""
-    n = 32
-    yy, xx = np.mgrid[0:n, 0:n].astype(np.float32)
+def render_icon(rgb: tuple[int, int, int], mark: str = "", n: int = 32, ss: int = 4) -> np.ndarray:
+    """(n, n, 4) uint8 BGRA, straight alpha: a round icon with a white microphone, anti-aliased by `ss`x supersampling.
+
+    mark: "" = plain microphone, "slash" = microphone crossed out (off), "alert" = exclamation mark instead (error).
+    """
+    c = (np.arange(n * ss, dtype=np.float32) + 0.5) / ss - 0.5  # pixel-index coordinates of every sub-sample
+    xx, yy = np.meshgrid(c, c)
     cx = cy = (n - 1) / 2
     r2 = (xx - cx) ** 2 + (yy - cy) ** 2
-    disk = r2 <= 15.2**2
-    body = (np.abs(xx - cx) <= 3.6) & (yy >= 7) & (yy <= 17)
-    body |= ((xx - cx) ** 2 + (yy - 7) ** 2) <= 3.6**2
-    holder = (r2 >= 6.6**2) & (r2 <= 8.4**2) & (yy >= 15) & (np.abs(xx - cx) <= 8.4)
-    stem = (np.abs(xx - cx) <= 1.0) & (yy >= 22.5) & (yy <= 25.5)
-    base = (np.abs(xx - cx) <= 4.2) & (yy >= 25.5) & (yy <= 26.8)
-    glyph = (body | holder | stem | base) & disk
+    disc = r2 <= 15.2**2
+    if mark == "alert":
+        bar = (np.abs(xx - cx) <= 1.7) & (yy >= 8.0) & (yy <= 19.0)
+        bar |= ((xx - cx) ** 2 + (yy - 8.0) ** 2 <= 1.7**2) | ((xx - cx) ** 2 + (yy - 19.0) ** 2 <= 1.7**2)
+        glyph = bar | ((xx - cx) ** 2 + (yy - 24.0) ** 2 <= 2.2**2)
+    else:
+        body = (np.abs(xx - cx) <= 3.6) & (yy >= 7) & (yy <= 17)
+        body |= ((xx - cx) ** 2 + (yy - 7) ** 2) <= 3.6**2
+        holder = (r2 >= 6.6**2) & (r2 <= 8.4**2) & (yy >= 15) & (np.abs(xx - cx) <= 8.4)
+        stem = (np.abs(xx - cx) <= 1.0) & (yy >= 22.5) & (yy <= 25.5)
+        base = (np.abs(xx - cx) <= 4.2) & (yy >= 25.5) & (yy <= 26.8)
+        glyph = body | holder | stem | base
+        if mark == "slash":
+            dist = np.abs(xx - yy) / np.sqrt(2)
+            along = (xx + yy) / np.sqrt(2)
+            segment = (along >= 10.0) & (along <= 35.4)
+            glyph = (glyph & ~((dist <= 3.0) & segment)) | ((dist <= 1.35) & segment)  # a gap around the stroke
+    glyph &= disc
+
+    def down(a: np.ndarray) -> np.ndarray:
+        return a.astype(np.float32).reshape(n, ss, n, ss).mean(axis=(1, 3))
+
+    alpha, white = down(disc), down(glyph)
+    safe = np.maximum(alpha, 1e-6)
     bgra = np.zeros((n, n, 4), dtype=np.uint8)
-    for c, v in enumerate((rgb[2], rgb[1], rgb[0])):
-        bgra[..., c] = np.where(disk, v, 0)
-    bgra[glyph, 0:3] = 255
-    bgra[..., 3] = np.where(disk, 255, 0)
+    for channel, value in enumerate((rgb[2], rgb[1], rgb[0])):  # straight (not premultiplied) colour
+        bgra[..., channel] = np.clip((value * (alpha - white) + 255 * white) / safe, 0, 255).astype(np.uint8)
+    bgra[..., 3] = np.clip(alpha * 255 + 0.5, 0, 255).astype(np.uint8)
+    return bgra
+
+
+def make_icon(rgb: tuple[int, int, int], mark: str = "") -> int:
+    """32x32 round icon with a white microphone glyph; returns an HICON (caller destroys it)."""
+    bgra = render_icon(rgb, mark)
+    n = bgra.shape[0]
     bits = np.ascontiguousarray(bgra).tobytes()
     buf = ctypes.create_string_buffer(bits, len(bits))
     color = gdi32.CreateBitmap(n, n, 1, 32, buf)
@@ -159,6 +198,11 @@ def make_icon(rgb: tuple[int, int, int]) -> int:
     gdi32.DeleteObject(color)
     gdi32.DeleteObject(mask)
     return hicon
+
+
+def hotkey_label(spec: str) -> str:
+    """'ctrl+alt+m' -> 'Ctrl+Alt+M' (what is shown next to the menu item)."""
+    return "+".join(part.strip().capitalize() for part in spec.split("+")) if spec else ""
 
 
 class SingleInstance:
@@ -187,6 +231,8 @@ class TrayUI:
         self._icons: dict[str, int] = {}
         self._icon_added = False
         self._menu_actions: dict[int, Callable[[], None]] = {}
+        self._submenus: tuple[int, ...] = ()
+        self._menu_icons: menu_style.IconSet | None = None
         self._wndproc = WNDPROC(self._proc)  # keep a reference: ctypes callbacks are garbage collected otherwise
         self._taskbar_msg = user32.RegisterWindowMessageW("TaskbarCreated")
         self.hotkey_registered = False
@@ -257,13 +303,18 @@ class TrayUI:
             self.balloon("CleanMyMic", t("tray.hotkey_busy", hotkey=self.app.s.hotkey))
 
     # ---- status ------------------------------------------------------------------------------
+    @staticmethod
+    def _state_of(st) -> str:
+        """Icon state for a status: idle (mic released) / error / on / off."""
+        return "idle" if st.idle and not st.error else (
+            "error" if (st.error or not st.running) else ("on" if st.enabled else "off"))
+
     def refresh(self) -> None:
         if self.on_tick:
             self.on_tick(self.app)
         self.app.health_check()
         st = self.app.status()
-        state = "idle" if st.idle and not st.error else (
-            "error" if (st.error or not st.running) else ("on" if st.enabled else "off"))
+        state = self._state_of(st)
         if self.app.enrol_progress is not None:
             tip = "CleanMyMic: " + t("tray.recording_tip", pct=f"{100 * self.app.enrol_progress:.0f}")
         else:
@@ -285,22 +336,62 @@ class TrayUI:
             self._last_state = (state, tip)
 
     # ---- menu --------------------------------------------------------------------------------
+    @staticmethod
+    def _set_icon(menu: int, hbitmap: int, bold: bool = False) -> None:
+        """Put a bitmap next to (and optionally make bold) the item that was just appended to `menu`."""
+        pos = user32.GetMenuItemCount(menu) - 1
+        if pos < 0 or not (hbitmap or bold):
+            return
+        info = MENUITEMINFOW()
+        info.cbSize = ctypes.sizeof(MENUITEMINFOW)
+        if hbitmap:
+            info.fMask |= MIIM_BITMAP
+            info.hbmpItem = hbitmap
+        if bold:
+            info.fMask |= MIIM_STATE
+            info.fState = MFS_DEFAULT  # the "default item" of a menu is drawn in bold
+        user32.SetMenuItemInfoW(menu, pos, True, ctypes.byref(info))
+
+    def close_menu(self, menu: int) -> None:
+        """Destroy a menu built by `_build_menu`, its submenus and the icon bitmaps (after TrackPopupMenu has returned)."""
+        user32.DestroyMenu(menu)
+        for sub in self._submenus:
+            user32.DestroyMenu(sub)
+        if self._menu_icons is not None:
+            self._menu_icons.close()
+            self._menu_icons = None
+
     def _build_menu(self) -> int:
         app, actions = self.app, {}
         counter = [100]
+        if self._menu_icons is not None:
+            self._menu_icons.close()
+        icons = self._menu_icons = menu_style.IconSet()
 
-        def add(menu: int, text: str, fn: Callable[[], None] | None, checked: bool = False, enabled: bool = True) -> None:
+        def add(menu: int, text: str, fn: Callable[[], None] | None, checked: bool = False, enabled: bool = True,
+                icon: int = 0, hint: str = "", bold: bool = False) -> None:
             counter[0] += 1
             flags = MF_STRING | (MF_CHECKED if checked else 0) | (0 if enabled else MF_GRAYED)
-            user32.AppendMenuW(menu, flags, counter[0], text)
+            user32.AppendMenuW(menu, flags, counter[0], text + (f"\t{hint}" if hint else ""))
+            self._set_icon(menu, icon, bold)
             if fn is not None and enabled:
                 actions[counter[0]] = fn
 
+        def add_popup(menu: int, sub: int, text: str, icon: int = 0) -> None:
+            user32.AppendMenuW(menu, MF_POPUP, sub, text)
+            self._set_icon(menu, icon)
+
         st = app.status()
         menu = user32.CreatePopupMenu()
-        add(menu, t("menu.status", summary=st.summary())[:90], None, enabled=False)
+        # Enabled on purpose: Windows greys the icon of a disabled item, and the dot must keep the state colour. It has no action.
+        # The summary reads "ON (DeepFilterNet3) | Headset 16000 Hz | underruns 0, starved 0": the state is the title, the rest
+        # (device, rate, counters) goes on a quieter second line so the menu does not get as wide as the whole summary.
+        headline, _, detail = st.summary().partition(" | ")
+        add(menu, t("menu.status", summary=headline)[:70], None, icon=icons.dot(COLORS[self._state_of(st)]), bold=True)
+        if detail:
+            add(menu, detail[:80], None, enabled=False)
         for w in st.warnings:
-            add(menu, t("menu.warning", text=w)[:100], None, enabled=False)
+            add(menu, t("menu.warning", text=w)[:100], None, enabled=False, icon=icons.glyph("warning", menu_style.WARNING_COLOR))
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         # Order: what you choose most often first (microphone, noise, voices), then the test item, then the housekeeping
         # items (restart, settings folder, language) and Quit.
@@ -311,36 +402,41 @@ class TrayUI:
             add(mic_menu, n[:60], lambda n=n: app.set_input(n), checked=bool(current) and current in n.lower())
         if not choices:
             add(mic_menu, t("menu.no_mic"), None, enabled=False)
-        user32.AppendMenuW(menu, MF_POPUP, mic_menu, t("menu.microphone"))
-        add(menu, t("menu.noise"), app.toggle, checked=app.s.enabled)
+        add_popup(menu, mic_menu, t("menu.microphone"), icons.glyph("mic"))
+        add(menu, t("menu.noise"), app.toggle, checked=app.s.enabled, icon=icons.glyph("noise", checked=app.s.enabled),
+            hint=hotkey_label(app.s.hotkey))
         # Speaker gate: needs onnxruntime + the model; the voiceprint is recorded here and can be deleted here.
         if app.model_progress is not None:
-            add(menu, t("menu.downloading", pct=f"{100 * app.model_progress:.0f}"), None, enabled=False)
+            add(menu, t("menu.downloading", pct=f"{100 * app.model_progress:.0f}"), None, enabled=False, icon=icons.glyph("download"))
         elif app.model_missing():
-            add(menu, t("menu.download_model"), self._download_model)
+            add(menu, t("menu.download_model"), self._download_model, icon=icons.glyph("download"))
         elif app.gate_unavailable_reason():
-            add(menu, t("menu.gate_na"), None, enabled=False)
+            add(menu, t("menu.gate_na"), None, enabled=False, icon=icons.glyph("voices"))
         else:
             recording = app.enrol_progress is not None
-            add(menu, t("menu.gate"), self._toggle_gate, checked=app.s.gate and app.has_voiceprint(), enabled=not recording)
+            gate_on = app.s.gate and app.has_voiceprint()
+            add(menu, t("menu.gate"), self._toggle_gate, checked=gate_on, enabled=not recording,
+                icon=icons.glyph("voices", checked=gate_on))
             add(menu, t("menu.recording", pct=f"{100 * (app.enrol_progress or 0):.0f}") if recording
                 else (t("menu.record_again") if app.has_voiceprint() else t("menu.record")),
-                self._record_voice)  # while recording this just brings the window forward
+                self._record_voice, icon=icons.glyph("record"))  # while recording this just brings the window forward
             if app.has_voiceprint() and not recording:
-                add(menu, t("menu.delete_voiceprint"), app.delete_voiceprint)
-        add(menu, t("menu.monitor"), lambda: app.set_monitor(not app.s.monitor), checked=bool(app.s.monitor))
+                add(menu, t("menu.delete_voiceprint"), app.delete_voiceprint, icon=icons.glyph("delete"))
+        add(menu, t("menu.monitor"), lambda: app.set_monitor(not app.s.monitor), checked=bool(app.s.monitor),
+            icon=icons.glyph("monitor", checked=bool(app.s.monitor)))
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         if autostart.is_frozen():
             enabled = autostart.is_enabled()
-            add(menu, t("menu.autostart"), lambda: autostart.set_enabled(not enabled), checked=enabled)
-        add(menu, t("menu.restart"), app.restart)
-        add(menu, t("menu.folder"), lambda: __import__("os").startfile(str(app_dir())))
+            add(menu, t("menu.autostart"), lambda: autostart.set_enabled(not enabled), checked=enabled,
+                icon=icons.glyph("autostart", checked=enabled))
+        add(menu, t("menu.restart"), app.restart, icon=icons.glyph("restart"))
+        add(menu, t("menu.folder"), lambda: __import__("os").startfile(str(app_dir())), icon=icons.glyph("folder"))
         lang_menu = user32.CreatePopupMenu()
         add(lang_menu, t("menu.language_system"), lambda: app.set_language(""), checked=not app.s.language)
         for code, name in i18n.LANGUAGES.items():
             add(lang_menu, name, lambda code=code: app.set_language(code), checked=app.s.language == code)
-        user32.AppendMenuW(menu, MF_POPUP, lang_menu, t("menu.language"))
-        add(menu, t("menu.quit"), self.quit)
+        add_popup(menu, lang_menu, t("menu.language"), icons.glyph("language"))
+        add(menu, t("menu.quit"), self.quit, icon=icons.glyph("quit"))
         self._menu_actions = actions
         self._submenus = (mic_menu, lang_menu)
         return menu
@@ -375,9 +471,7 @@ class TrayUI:
         user32.SetForegroundWindow(self.hwnd)  # required so the menu closes when the user clicks elsewhere
         cmd = user32.TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY, pt.x, pt.y, 0, self.hwnd, None)
         user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)
-        user32.DestroyMenu(menu)
-        for sub in self._submenus:
-            user32.DestroyMenu(sub)
+        self.close_menu(menu)
         if cmd:
             self.dispatch(cmd)
         self.refresh()
@@ -428,7 +522,8 @@ class TrayUI:
     def run(self) -> None:
         """Create the window, icon and hotkey, then pump messages until `quit()`."""
         self._create_window()
-        self._icons = {k: make_icon(v) for k, v in COLORS.items()}
+        menu_style.enable_menu_theme()  # menus follow the Windows light/dark setting
+        self._icons = {state: make_icon(rgb, mark) for state, (rgb, mark) in ICON_STATES.items()}
         self._add_icon()
         self._register_hotkey()
         user32.SetTimer(self.hwnd, self.TIMER_ID, 1000, None)

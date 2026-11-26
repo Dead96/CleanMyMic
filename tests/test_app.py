@@ -290,9 +290,7 @@ def test_menu_is_built_from_the_app_state_and_its_actions_work():
         assert app.s.enabled is False
         actions[ids[1]]()  # second microphone = the laptop array
         assert FakeEngine.instances[-1].kw["input"] == "Microphone Array (Intel)"
-        user32.DestroyMenu(menu)
-        for sub in ui._submenus:
-            user32.DestroyMenu(sub)
+        ui.close_menu(menu)
     finally:
         user32.DestroyWindow(ui.hwnd)
 
