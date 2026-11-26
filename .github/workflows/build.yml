@@ -1,0 +1,48 @@
+name: build
+
+# Tests on every push/PR; builds the Windows installer on tags (v*) and on manual runs.
+# NOTE: written without access to GitHub, so it has not been run yet. Audio devices are not available on hosted runners:
+# only the unit tests run here, never the live audio tests. Pin the actions to commit SHAs before publishing.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: uv sync
+      - run: uv run maturin develop --uv -m crates/cleanmymic_core/Cargo.toml --release
+      - run: uv run ruff check src tools tests
+      - run: uv run pytest -q
+      - run: cargo test --release --manifest-path crates/cleanmymic_core/Cargo.toml
+
+  package:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - run: uv sync
+      - run: uv run maturin develop --uv -m crates/cleanmymic_core/Cargo.toml --release
+      - run: uv run python tools/make_icon.py
+      - run: uv run pyinstaller packaging/cleanmymic.spec --noconfirm --distpath build/dist --workpath build/work
+      - name: Build the installer (Inno Setup is preinstalled on windows-latest)
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" packaging\installer.iss'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CleanMyMic-Setup
+          path: build/installer/CleanMyMic-Setup-*.exe
+      - name: Attach to the release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/installer/CleanMyMic-Setup-*.exe

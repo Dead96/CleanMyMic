@@ -1,0 +1,46 @@
+[project]
+name = "cleanmymic"
+version = "0.1.0"
+description = "Real-time local microphone cleanup for Windows (noise + other voices) via a virtual cable"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0",
+    "sounddevice>=0.5.1",
+    "scipy>=1.13",
+    "samplerate>=0.2.1",
+    "comtypes>=1.4; sys_platform == 'win32'",
+    "pycaw>=20240210; sys_platform == 'win32'",
+]
+
+[project.scripts]
+cleanmymic = "cleanmymic.cli:main"
+
+[project.gui-scripts]
+cleanmymic-tray = "cleanmymic.launcher:main"
+
+[project.optional-dependencies]
+phase2 = [
+    "onnxruntime>=1.32.0",
+    "soundfile>=0.14.0",
+]
+
+[dependency-groups]
+dev = [
+    "maturin>=1.16.0",
+    "pyinstaller>=6.22.3",
+    "pytest>=8",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/cleanmymic"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tools", "tests"]

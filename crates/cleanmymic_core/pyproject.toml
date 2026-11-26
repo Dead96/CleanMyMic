@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "cleanmymic_core"
+version = "0.1.0"
+description = "Native real-time core for CleanMyMic"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+
+[tool.maturin]
+module-name = "cleanmymic_core"
+features = ["pyo3/extension-module"]

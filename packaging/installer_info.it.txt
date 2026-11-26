@@ -1,0 +1,25 @@
+﻿CleanMyMic - prima di continuare
+
+Cosa fa
+  CleanMyMic pulisce in tempo reale l'audio del tuo microfono (soppressione del rumore e, se vuoi, anche delle altre voci) e lo
+  invia a un microfono virtuale, così Meet, Teams, Discord e altre app sentono la voce pulita.
+
+Cosa serve
+  Il driver gratuito VB-Audio Virtual Cable (fornisce "CABLE Input" e "CABLE Output"). NON è incluso in questo installer.
+  Scaricalo da https://vb-audio.com/Cable/ , esegui il suo setup come amministratore e riavvia Windows.
+  VB-Cable è donationware: gratuito per uso personale; per uso professionale o aziendale serve una licenza.
+
+Dopo l'installazione
+  1. Nella tua app di chiamata scegli "CABLE Output" come microfono e disattiva la soppressione del rumore dell'app.
+  2. Clicca l'icona di CleanMyMic nella tray (o premi Ctrl+Alt+M) per attivare e disattivare la cancellazione del rumore.
+  3. Clic destro sull'icona per microfono, filtro delle voci, lingua e altro. Il microfono viene aperto solo mentre
+     un'app usa CABLE Output.
+
+Privacy
+  Tutto funziona sul tuo computer. L'audio del microfono va solo nel cavo virtuale. Nulla viene registrato, caricato o
+  inviato altrove e non c'è telemetria. L'unico download è il modello facoltativo del filtro delle voci, e solo se lo
+  chiedi tu dal menu.
+
+Nota
+  Questo installer non è firmato digitalmente, quindi Windows SmartScreen può mostrare un avviso ("Ulteriori informazioni" >
+  "Esegui comunque").
