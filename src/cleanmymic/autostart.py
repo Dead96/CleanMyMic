@@ -33,16 +33,18 @@ def set_enabled(on: bool, name: str = DEFAULT_NAME, command: str | None = None) 
 
     cmd = command if command is not None else default_command()
     try:
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-            if on:
-                if not cmd:
-                    return False
+        if on:
+            if not cmd:
+                return False
+            # A brand-new Windows profile may not have the Run key yet: create it instead of failing.
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                 winreg.SetValueEx(key, name, 0, winreg.REG_SZ, cmd)
-            else:
-                try:
+        else:
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
                     winreg.DeleteValue(key, name)
-                except FileNotFoundError:
-                    pass
+            except FileNotFoundError:
+                pass  # the key or the value is missing: already disabled
         return True
     except OSError:
         return False

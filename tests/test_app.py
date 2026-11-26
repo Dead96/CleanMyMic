@@ -314,6 +314,29 @@ def test_autostart_registry_round_trip():
         autostart.set_enabled(False, name)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="registry")
+def test_autostart_creates_a_missing_run_key(monkeypatch):
+    """A fresh Windows profile may have no Run key yet: enabling must create it, disabling must not fail."""
+    import winreg
+
+    from cleanmymic import autostart
+
+    parent = r"Software\CleanMyMicTest"
+    monkeypatch.setattr(autostart, "RUN_KEY", parent + r"\Run")
+    try:
+        assert autostart.set_enabled(False, "X")  # key missing: already disabled
+        assert autostart.set_enabled(True, "X", command=r"C:\x.exe")
+        assert autostart.is_enabled("X") is True
+        assert autostart.set_enabled(False, "X")
+        assert autostart.is_enabled("X") is False
+    finally:
+        for sub in (parent + r"\Run", parent):
+            try:
+                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, sub)
+            except OSError:
+                pass
+
+
 def test_launcher_options_and_cable_detection():
     from cleanmymic import launcher
 
