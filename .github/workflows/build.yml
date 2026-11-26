@@ -20,7 +20,17 @@ jobs:
       - run: uv sync
       - run: uv run maturin develop --uv -m crates/cleanmymic_core/Cargo.toml --release
       - run: uv run ruff check src tools tests
-      - run: uv run pytest -q
+      - name: pytest (a failure is also shown as an annotation, readable without the full log)
+        shell: bash
+        run: |
+          set +e
+          uv run pytest -q -ra --tb=short > pytest.out 2>&1
+          code=$?
+          cat pytest.out
+          if [ $code -ne 0 ]; then
+            uv run python -c "import sys; t=open('pytest.out',errors='replace').read()[-3500:]; print('::error title=pytest failed::' + t.replace('%','%25').replace('\r','%0D').replace('\n','%0A'))"
+          fi
+          exit $code
       - run: cargo test --release --manifest-path crates/cleanmymic_core/Cargo.toml
 
   package:
