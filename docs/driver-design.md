@@ -34,11 +34,35 @@ test loop). **State on 2026-11-26: working prototype in a test VM, not signed fo
 - Today the package is signed with a self-made test certificate (`WDKTestCert`). Windows 10/11 x64 only loads kernel drivers whose
   signature chains to a Microsoft root: a self-signed certificate, even installed as trusted, ends in device error 52. It works
   only with test signing on and Secure Boot off, which is acceptable for a developer VM and not for users.
-- Production needs Microsoft **attestation signing** through the Partner Center hardware dashboard, which needs an **EV code
-  signing certificate** (Microsoft's documentation; Azure Trusted Signing is reported not to replace it for drivers). Prices found
-  (resellers, not official, to be confirmed): Sectigo about 290-500 USD/year, DigiCert about 620-690 USD/year, SSL.com sole
-  proprietor from about 249 USD/year; new certificates are capped at roughly 458 days. No Microsoft fee for the programme was found.
-  Attestation signing covers Windows 10/11 desktop only and cannot be published through Windows Update (that needs WHCP).
+- Production needs Microsoft **attestation signing** through the Windows Hardware Developer Program (Partner Center hardware
+  dashboard). Researched 2026-11-26; what the Microsoft pages say and what they do not:
+  - **Fees:** no registration or submission fee is mentioned anywhere (not stated as free either: confirm in the portal).
+    The real cost is the **EV code signing certificate**, bought from a certificate authority, needed to get the registration
+    approved. The registration page says it is only needed for registration and not to sign the driver; the requirements and
+    attestation pages say submissions are signed with it, or with a non-EV Authenticode certificate registered to the account.
+    The pages contradict each other.
+  - **Who can register:** the page is written for an organization: Entra ID global administrator (can be created for free), a
+    legal contact able to sign agreements for the company, company data or a D-U-N-S number, a business questionnaire. It does
+    **not** say whether an individual or sole proprietor may register. To be asked of Microsoft support or tried in the portal.
+  - **Scope:** Windows 10 desktop and later, no HLK testing needed, "for testing purposes only" in Microsoft's wording, cannot be
+    published through Windows Update (retail publishing there needs WHCP). Whether such a driver may be downloaded from a
+    website is not addressed.
+  - **Not stated:** what happens to already-signed drivers when the EV certificate expires (only that it must be valid at
+    submission time; an OSR forum thread title suggests the signature stays valid, not read).
+  - **EV certificate prices** (resellers and the CAs' own shops, not verified against current listings; certificates are now
+    limited to about one year): SSL.com 349 USD first year at list, 149 USD/year on a 5-year term, sole-proprietor product from
+    about 249 USD, and it has a how-to for this very registration; Sectigo/Certera resellers about 280-300 USD/year; DigiCert about
+    620-970 USD/year. Certum's own shop sells an *Open Source* code signing certificate (not EV) for 69 EUR with card reader;
+    aggregator sites quote a Certum EV at about 70-200 EUR/year, unreliable, and whether Microsoft's programme accepts Certum is
+    **not confirmed**. Realistic order of magnitude: about 70-350 EUR/year, plus the identity-verification time.
+  - **Alternatives looked at:** Azure Artifact Signing (ex Trusted Signing, about 10 USD/month for apps, individuals only in the US
+    and Canada) is reported not to replace the EV certificate for the hardware programme (community answer, unverified).
+    SignPath Foundation (free signing for open-source projects) is described only for Authenticode signing of binaries built
+    in CI, issues the certificate to the foundation, and its pages say nothing about kernel drivers or Microsoft attestation:
+    not a driver path as far as is known, but a candidate for signing the **installer** (conditions: OSI-licensed with no
+    proprietary component, already released and maintained, verifiable build, MFA and manual release approval; eligibility not checked).
+  - **Before spending anything:** ask Microsoft support whether an individual can register, and ask the CA in writing whether its
+    certificate is accepted by the Hardware Developer Program.
 - Installing it needs administrator rights, so the installer (per-user today) would need an elevated driver-install step, plus an
   uninstall/upgrade path.
 - VB-Cable cannot be bundled with other products without a separate agreement with VB-Audio (their licensing page), so the own
