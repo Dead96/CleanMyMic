@@ -28,7 +28,7 @@ uv run cleanmymic run --engine rust --input "Zone Vibe"    # console mode, print
 Then pick **CABLE Output** as the microphone in your call app and switch the app's own noise suppression off.
 
 **Tray menu**: noise cancellation on/off (left click toggles too; DeepFilterNet3 at full strength), microphone
-(listed live, switching restarts the engine), hear myself in headphones (test), restart, open settings folder, quit.
+(listed live, switching restarts the engine), hear myself in headphones, restart, open settings folder, quit.
 RNNoise stays available for experiments (`--mode rnnoise`) but is not in the menu.
 The menu follows the Windows light/dark theme, has an icon next to each item (switched-on items are drawn in the accent colour with
 a frame), shows the state on top (a coloured dot, the device on a second line) and the hotkey next to *Noise cancellation*. The tray

@@ -423,12 +423,18 @@ def test_enrolment_records_stores_a_voiceprint_and_turns_the_gate_on(gate_app):
     eng = FakeEngine.instances[-1]
     eng.gate_audio_s = 10.0  # each read returns 10 s of speech: 3 reads reach the 30 s target
     assert gate_app.start_enrolment() is True
-    for _ in range(100):
+    for _ in range(400):  # up to 20 s: it normally takes well under a second, but a loaded machine can be much slower
         if gate_app.enrol_progress is None:
             break
         time.sleep(0.05)
     assert gate_app.enrol_progress is None and "Voice recorded" in gate_app.enrol_message
     assert gate_app.has_voiceprint() and gate_app.s.gate
+    # The worker clears enrol_progress first (start_gate refuses to start while a recording is in progress) and only then starts
+    # the gate again, so "recording finished" and "gate running" are two moments: wait for the second one too.
+    for _ in range(400):
+        if gate_app.gate is not None:
+            break
+        time.sleep(0.05)
     assert gate_app.gate is not None  # the gate started again once the recording was done
     gate_app.stop()
 
