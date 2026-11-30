@@ -59,7 +59,8 @@ the engine restarts by itself when it comes back.
 not, so a person next to you does not come through. It compares the speaker with a voiceprint of **your** voice, recorded once from
 the tray menu (*Record my voice...*, about 30 s of reading aloud, through the same headset you use for calls). It decides about
 four times a second on the last second of speech, so it cannot separate two voices talking at the same time (those pass as before),
-and the first fraction of a second of someone else's sentence still comes through. Setup: `uv sync --extra phase2`,
+and the first second or so of someone else's sentence still comes through (it is deliberately cautious: it closes only after about a second
+and a quarter of "not you", so as not to cut your own voice). Setup: `uv sync --extra phase2`,
 `uv run python tools/fetch_speaker_model.py`, then the tray menu. The voiceprint is a biometric: it is stored only in
 `%APPDATA%\CleanMyMic\voiceprint.npz`, never sent anywhere, and *Delete my voiceprint* removes it. The model weights are not
 part of this repository (licence unsettled). Offline numbers and limits: `docs/results.md`, Phase 2.
