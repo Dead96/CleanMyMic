@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from logging.handlers import RotatingFileHandler
 
 from . import __version__, i18n
+from .diag import LoadMeter, power_state
 from .i18n import t
 
 VB_CABLE_URL = "https://vb-audio.com/Cable/"
@@ -129,6 +130,15 @@ def run_application(opts: RunOptions) -> int:
         threading.Thread(target=first_run_dialogs, name="cmm-dialogs", daemon=True).start()
 
     ticks = [0]
+    load = LoadMeter()
+    last: dict[str, float] = {}
+
+    def delta(x: dict, key: str) -> int:
+        """How much a cumulative engine counter grew since the previous log line (the engine's counters restart with it)."""
+        now = float(x.get(key, 0) or 0)
+        before = last.get(key, 0.0)
+        last[key] = now
+        return int(now - before) if now >= before else int(now)
 
     def on_tick(a: FilterApp) -> None:
         ticks[0] += 1
@@ -142,6 +152,16 @@ def run_application(opts: RunOptions) -> int:
                      x.get("monitor_starved", 0), x.get("trough_ms", 0.0), x.get("ppm", 0.0),
                      x.get("capture_stalls", 0), x.get("capture_silent_packets", 0), gs.gate or "off",
                      "-" if gs.gate_score is None else f"{gs.gate_score:.2f}")
+            # What happened in these 30 s alone (the line above is cumulative): late wake-ups of the output and input
+            # threads, and how busy the machine was. A cluster of "starved" with high system CPU = contention.
+            sys_cpu, own_cpu = load.sample()
+            log.info("last 30 s: starved +%d | output wake-ups late >5/>10/>30 ms +%d/+%d/+%d (worst since start %.0f ms) | "
+                     "input late >10/>30 ms +%d/+%d (worst %.0f ms) | cpu system %s own %s | power %s",
+                     delta(x, "render_starved"), delta(x, "gap_gt5ms"), delta(x, "gap_gt10ms"), delta(x, "gap_gt30ms"),
+                     x.get("gap_max_ms", 0.0), delta(x, "capture_gap_gt10ms"), delta(x, "capture_gap_gt30ms"),
+                     x.get("capture_gap_max_ms", 0.0),
+                     "?" if sys_cpu is None else f"{sys_cpu:.0f}%", "?" if own_cpu is None else f"{own_cpu:.0f}%",
+                     power_state() or "?")
         if not opts.tray and ticks[0] % 5 == 0:
             d = a.status()
             print(f"  [{ticks[0]:4d}s] {d.summary()} | latency {d.latency_ms:.1f} ms | skipped {d.skipped_ms:.0f} ms")
