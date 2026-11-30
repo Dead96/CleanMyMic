@@ -155,10 +155,11 @@ def run_application(opts: RunOptions) -> int:
             # What happened in these 30 s alone (the line above is cumulative): late wake-ups of the output and input
             # threads, and how busy the machine was. A cluster of "starved" with high system CPU = contention.
             sys_cpu, own_cpu = load.sample()
-            log.info("last 30 s: starved +%d | output wake-ups late >5/>10/>30 ms +%d/+%d/+%d (worst since start %.0f ms) | "
-                     "input late >10/>30 ms +%d/+%d (worst %.0f ms) | cpu system %s own %s | power %s",
-                     delta(x, "render_starved"), delta(x, "gap_gt5ms"), delta(x, "gap_gt10ms"), delta(x, "gap_gt30ms"),
-                     x.get("gap_max_ms", 0.0), delta(x, "capture_gap_gt10ms"), delta(x, "capture_gap_gt30ms"),
+            # Only thresholds above the normal spacing count: output events come every 8 ms, input packets every 20 ms.
+            log.info("last 30 s: starved +%d | output events >10/>30 ms apart +%d/+%d (worst since start %.0f ms) | "
+                     "input packets >30 ms apart +%d (worst %.0f ms) | cpu system %s own %s | power %s",
+                     delta(x, "render_starved"), delta(x, "gap_gt10ms"), delta(x, "gap_gt30ms"),
+                     x.get("gap_max_ms", 0.0), delta(x, "capture_gap_gt30ms"),
                      x.get("capture_gap_max_ms", 0.0),
                      "?" if sys_cpu is None else f"{sys_cpu:.0f}%", "?" if own_cpu is None else f"{own_cpu:.0f}%",
                      power_state() or "?")
