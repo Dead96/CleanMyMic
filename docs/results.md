@@ -742,3 +742,24 @@ Two more settings of the same test (default gate, ceiling 0.35, 3 hops, quiet ma
 Reading: a closer other voice is attenuated much less (9.5 dB), because the level rule refuses to close on a voice that is nearly as loud as the
 user. With raw noise at 10 dB the gate acts more (both ways); that case is pessimistic for the user, since in the app the embedder sees the
 DeepFilterNet3 output, not noise. Real-chain numbers are still needed.
+
+### Gate in a real call: it closed on the user's own voice (2026-11-30, Meet, ~11:54-12:10, DFN3 + gate, quiet room)
+The colleague heard the user "much quieter" around 12:00. Nobody else was in the room, so every one of the 40 closures in 16 minutes was a
+false one (0.2-1.5 s each, in groups such as 11:57:48-11:58:26: closed with scores 0.26-0.29, reopened 1 s later with 0.44-0.46). Meet's own
+noise cancellation was also on, a second possible cause that was not separated from this one. The stored voiceprint had close 0.35 /
+open 0.42 (the ceiling), calibrated on a read-aloud enrolment; in conversation the user's own windows scored 0.13-0.33.
+Change (cautious on purpose): ceiling 0.35 -> **0.22** (also applied at run time to a voiceprint recorded earlier, so no new enrolment is
+needed; open = close + 0.07), **5** consecutive "not you" decisions to close instead of 3 (1.25 s), a voice must be **8 dB** below the user's
+usual level instead of 5. The log now also prints, every 30 s, how many scores the gate saw, their median and 10th percentile and how many
+times it closed, so the next call shows the real distribution of the user's own scores.
+Offline (`tools/gate_eval.py`, LibriSpeech, 8 users, other voice 12 dB below the user, clean):
+
+| setting | user-only frames attenuated > 6 dB | other-only attenuated >= 10 dB | mean attenuation of the other voice |
+|---|---|---|---|
+| ceiling 0.35, 3 hops, margin 5 dB (before) | 2.9% | 66% | 16.5 dB |
+| ceiling 0.20, 6 hops, margin 5 dB | 2.7% | 47% | 11.9 dB |
+| ceiling 0.22, 5 hops, margin 8 dB (now) | 2.7% | 50% | 12.4 dB |
+
+Reading: the synthetic test cannot show the live problem (its user speaks like the enrolment, so false closures are the same before and
+after); it only shows the price: another voice is attenuated by about 12 dB on average instead of 16.5 dB, and later (1.25 s). Whether the
+user is no longer cut in real calls is not verified yet.

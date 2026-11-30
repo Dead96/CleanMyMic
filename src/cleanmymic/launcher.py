@@ -163,6 +163,10 @@ def run_application(opts: RunOptions) -> int:
                      x.get("capture_gap_max_ms", 0.0),
                      "?" if sys_cpu is None else f"{sys_cpu:.0f}%", "?" if own_cpu is None else f"{own_cpu:.0f}%",
                      power_state() or "?")
+            if a.gate is not None:
+                n, med, p10, closes = a.gate.take_summary()
+                log.info("gate, last 30 s: %d scores, median %s, 10th percentile %s, closed %d times", n,
+                         "-" if med is None else f"{med:.2f}", "-" if p10 is None else f"{p10:.2f}", closes)
         if not opts.tray and ticks[0] % 5 == 0:
             d = a.status()
             print(f"  [{ticks[0]:4d}s] {d.summary()} | latency {d.latency_ms:.1f} ms | skipped {d.skipped_ms:.0f} ms")

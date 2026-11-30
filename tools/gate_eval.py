@@ -25,7 +25,15 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from cleanmymic.gate import FRAME, GateParams, GateRunner, VoicePrint, make_voiceprint, voiced_mask
+from cleanmymic.gate import (
+    CLOSE_CEILING,
+    FRAME,
+    GateParams,
+    GateRunner,
+    VoicePrint,
+    make_voiceprint,
+    voiced_mask,
+)
 from cleanmymic.speaker import SpeakerEmbedder
 from spk_eval import MODEL, NOISE, SR, add_noise, load_speakers
 
@@ -83,11 +91,11 @@ def main() -> int:
     ap.add_argument("--users", type=int, default=15)
     ap.add_argument("--other-db", type=float, default=12.0, help="how much quieter the other voice is than the user")
     ap.add_argument("--snr", type=float, default=None, help="add DEMAND noise to the mixture at this SNR (dB)")
-    ap.add_argument("--close-hops", type=int, default=3)
+    ap.add_argument("--close-hops", type=int, default=GateParams.close_hops)
     ap.add_argument("--window", type=float, default=1.0)
     ap.add_argument("--margin", type=float, default=0.10, help="close threshold = user's p5 score minus this")
-    ap.add_argument("--ceiling", type=float, default=0.35, help="highest allowed close threshold")
-    ap.add_argument("--quiet-margin", type=float, default=5.0, help="dB below the user's level a voice must be to count")
+    ap.add_argument("--ceiling", type=float, default=CLOSE_CEILING, help="highest allowed close threshold")
+    ap.add_argument("--quiet-margin", type=float, default=GateParams.quiet_margin_db, help="dB below the user's level a voice must be to count")
     ap.add_argument("--seed", type=int, default=1)
     a = ap.parse_args()
     rng = random.Random(a.seed)

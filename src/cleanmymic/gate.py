@@ -36,7 +36,10 @@ FRAME = SAMPLE_RATE // 100  # 10 ms
 MODEL_NAME = "voxceleb_CAM++.onnx"
 ENROL_SECONDS = 30.0
 ENROL_MIN_VOICED_S = 12.0
-
+# Highest "not you" threshold ever used. Calibrated on a read-aloud enrolment the threshold came out at 0.35, but in a real call the
+# user's own conversational speech scored 0.13-0.33 and the gate closed on it (2026-11-30). A lower ceiling trades some attenuation of
+# other voices for not cutting the user.
+CLOSE_CEILING = 0.22
 
 
 @dataclass
@@ -45,10 +48,10 @@ class GateParams:
     hop_s: float = 0.25  # a decision every hop
     min_voiced_s: float = 0.4  # less voiced audio than this in the window: no score
     voiced_floor_db: float = -55.0  # a 10 ms frame below this level (dBFS rms) is not speech
-    close_hops: int = 3  # consecutive "not you" decisions needed to close
+    close_hops: int = 5  # consecutive "not you" decisions needed to close (1.25 s)
     rest_s: float = 0.8  # nobody talking for this long: gate opens
     level_jump_db: float = 8.0  # while closed, a voice this much louder than the other voice reopens the gate
-    quiet_margin_db: float = 5.0  # a "not you" score only counts when the voice is this far below the user's usual level
+    quiet_margin_db: float = 8.0  # a "not you" score only counts when the voice is this far below the user's usual level
     ref_alpha: float = 0.1  # how fast the user's usual level follows the confidently recognised windows
     depth_db: float = 25.0  # attenuation while closed
     close_thr: float = 0.25  # cosine below this: not you (overridden by the voiceprint's calibration)
@@ -184,7 +187,7 @@ def speech_level_db(speech: np.ndarray) -> float:
     return float(10 * np.log10(np.mean(speech.astype(np.float64) ** 2) + 1e-12))
 
 
-def thresholds_from_scores(scores: np.ndarray, margin: float = 0.10, ceiling: float = 0.35) -> tuple[float, float]:
+def thresholds_from_scores(scores: np.ndarray, margin: float = 0.10, ceiling: float = CLOSE_CEILING) -> tuple[float, float]:
     """Close/open thresholds from how the user's own 1 s windows score against their voiceprint.
 
     The user's p5 is the lowest score their own voice normally gets; "not you" is declared well below it. Clamped so a poor
@@ -195,7 +198,7 @@ def thresholds_from_scores(scores: np.ndarray, margin: float = 0.10, ceiling: fl
 
 
 def make_voiceprint(speech: np.ndarray, embedder: SpeakerEmbedder, p: GateParams | None = None, margin: float = 0.10,
-                    ceiling: float = 0.35) -> VoicePrint:
+                    ceiling: float = CLOSE_CEILING) -> VoicePrint:
     """Voiceprint from `speech` (16 kHz, the user talking, recorded through the real chain). Raises ValueError if too short.
 
     The centroid comes from the first two thirds; the last third calibrates the thresholds (scoring windows against a centroid
@@ -234,7 +237,9 @@ class GateRunner:
         self.embedder = embedder
         self.vp = voiceprint
         self.p = params or GateParams()
-        self.p.close_thr, self.p.open_thr = voiceprint.close_thr, voiceprint.open_thr
+        # A voiceprint recorded with an older, higher ceiling is capped too (see CLOSE_CEILING); open stays close + 0.07 at most.
+        self.p.close_thr = min(voiceprint.close_thr, CLOSE_CEILING)
+        self.p.open_thr = min(voiceprint.open_thr, self.p.close_thr + 0.07)
         self.logic = GateLogic(self.p, voiceprint.level_db)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -243,12 +248,22 @@ class GateRunner:
         self.closed_s = 0.0  # time spent closed, for the log
         self.total_s = 0.0
         self.last_embed_ms = 0.0
+        self._scores: list[float] = []  # scores since the last `take_summary`, for the log
+        self._closes = 0
         self._buf = np.zeros(0, dtype=np.float32)
         self._pending = 0
 
     @property
     def closed(self) -> bool:
         return self.logic.closed
+
+    def take_summary(self) -> tuple[int, float | None, float | None, int]:
+        """(decisions with a score, median, 10th percentile, closures) since the previous call; starts a new period."""
+        scores, closes = self._scores, self._closes
+        self._scores, self._closes = [], 0
+        if not scores:
+            return 0, None, None, closes
+        return len(scores), float(np.median(scores)), float(np.percentile(scores, 10)), closes
 
     def start(self) -> None:
         self.engine.gate_tap(True)
@@ -303,6 +318,10 @@ class GateRunner:
         was = self.logic.closed
         closed = self.logic.step(score, level, window_db)
         self.score = score
+        if score is not None:
+            self._scores.append(score)
+        if closed and not was:
+            self._closes += 1
         self.engine.set_gate_gain(self.logic.gain())
         self.total_s += self.p.hop_s
         self.closed_s += self.p.hop_s if closed else 0.0

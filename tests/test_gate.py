@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from cleanmymic.gate import (
+    CLOSE_CEILING,
     FRAME,
     GateLogic,
     GateParams,
@@ -17,7 +18,8 @@ from cleanmymic.gate import (
 )
 from cleanmymic.speaker import SAMPLE_RATE
 
-P = GateParams(close_thr=0.25, open_thr=0.32)
+# the mechanics are tested with explicit numbers, whatever the shipped defaults are
+P = GateParams(close_thr=0.25, open_thr=0.32, close_hops=3, quiet_margin_db=5.0)
 
 
 def run(logic: GateLogic, steps: list[tuple]) -> list[bool]:
@@ -89,11 +91,11 @@ def test_voiced_selection_drops_digital_silence_and_keeps_word_edges():
 
 def test_thresholds_follow_the_users_own_scores_and_are_clamped():
     close, open_ = thresholds_from_scores(np.full(50, 0.70))
-    assert close == 0.35 and open_ > close  # ceiling
+    assert close == CLOSE_CEILING and open_ > close  # ceiling
     close, _ = thresholds_from_scores(np.full(50, 0.20))
     assert close == 0.15  # floor
     close, open_ = thresholds_from_scores(np.linspace(0.42, 0.75, 50))
-    assert 0.30 < close < 0.35 and abs(open_ - close - 0.07) < 1e-9
+    assert 0.15 < close < CLOSE_CEILING + 1e-9 and abs(open_ - close - 0.07) < 1e-9
 
 
 def test_voiceprint_roundtrip_and_delete(tmp_path):
@@ -181,7 +183,7 @@ def test_make_voiceprint_needs_enough_speech_and_calibrates():
     with pytest.raises(ValueError, match="need at least"):
         make_voiceprint(speech(0.1, 5.0), Emb())
     vp = make_voiceprint(speech(0.1, 20.0), Emb())
-    assert vp.close_thr == 0.35 and vp.seconds > 12
+    assert vp.close_thr == CLOSE_CEILING and vp.seconds > 12
 
 
 def test_a_low_score_on_a_voice_as_loud_as_the_user_does_not_close_the_gate():
@@ -203,3 +205,35 @@ def test_voiceprint_keeps_the_level_and_old_files_without_it_still_load(tmp_path
     assert VoicePrint.load(tmp_path / "a.npz").level_db == -27.5
     np.savez(tmp_path / "old.npz", embedding=np.ones(4, dtype=np.float32), close_thr=0.3, open_thr=0.37, seconds=1.0, created=0.0)
     assert VoicePrint.load(tmp_path / "old.npz").level_db is None
+
+
+def test_runner_caps_the_thresholds_of_an_older_voiceprint():
+    # recorded when the ceiling was 0.35: in a real call the user's own speech scored 0.13-0.33 and was cut
+    vp = VoicePrint(embedding=np.array([1.0, 0.0], dtype=np.float32), close_thr=0.35, open_thr=0.42)
+    r = GateRunner(FakeGateEngine(), FakeEmbedder(), vp, GateParams())
+    assert r.p.close_thr == CLOSE_CEILING and abs(r.p.open_thr - (CLOSE_CEILING + 0.07)) < 1e-9
+    vp = VoicePrint(embedding=np.array([1.0, 0.0], dtype=np.float32), close_thr=0.18, open_thr=0.25)
+    assert GateRunner(FakeGateEngine(), FakeEmbedder(), vp, GateParams()).p.close_thr == 0.18  # a lower one is kept
+
+
+def test_a_short_stretch_of_low_scores_does_not_close_the_gate():
+    quiet_not_you = (0.10, -45.0, -45.0)
+    assert GateParams().close_hops >= 5 and GateParams().quiet_margin_db >= 8.0  # cautious on purpose: see CLOSE_CEILING
+    hops = GateParams().close_hops
+    g = GateLogic(GateParams(close_thr=0.22, open_thr=0.29), ref_db=-25.0)  # the shipped defaults
+    assert not any(run(g, [quiet_not_you] * (hops - 1)))  # a stretch of doubt shorter than that: nothing happens
+    g.step(0.6, -30.0, -30.0)  # ...and one recognised window starts the count again
+    assert not any(run(g, [quiet_not_you] * (hops - 1)))
+    assert run(g, [quiet_not_you] * hops)[-1]  # a long enough stretch does close
+
+
+def test_take_summary_reports_scores_and_closures_and_resets():
+    eng = FakeGateEngine()
+    vp = VoicePrint(embedding=np.array([1.0, 0.0], dtype=np.float32), close_thr=0.3, open_thr=0.4)
+    r = GateRunner(eng, FakeEmbedder(), vp, GateParams())
+    assert r.take_summary() == (0, None, None, 0)
+    feed(r, speech(0.1, 3.0))
+    feed(r, speech(0.03, 4.0, seed=1))
+    n, median, p10, closes = r.take_summary()
+    assert n > 10 and median is not None and p10 is not None and p10 <= median and closes == 1
+    assert r.take_summary() == (0, None, None, 0)
