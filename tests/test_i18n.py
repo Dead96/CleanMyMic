@@ -111,15 +111,15 @@ def test_tray_menu_lists_the_languages_and_switching_works():
     try:
         menu = ui._build_menu()
         ids = sorted(ui._menu_actions)
-        # actions: mic1, mic2, noise, monitor, restart, folder, then the six language items ("System default" first), quit
-        named = ids[7:12]  # ids[6] is "System default"
+        # actions: mic1, mic2, noise, monitor, test recording, restart, folder, then the six language items ("System default" first), quit
+        named = ids[8:13]  # ids[7] is "System default"
         assert len(named) == 5
         ui._menu_actions[named[1]]()  # the second named language is Italian (en, it, de, fr, es)
         assert app.s.language == "it" and i18n.get_language() == "it"
         ui.close_menu(menu)
         menu = ui._build_menu()  # rebuilt on the next right click: now in Italian
         assert t("menu.quit") == "Esci"
-        ui._menu_actions[sorted(ui._menu_actions)[6]]()  # "System default"
+        ui._menu_actions[sorted(ui._menu_actions)[7]]()  # "System default"
         assert app.s.language == ""
     finally:
         ui.close_menu(menu)

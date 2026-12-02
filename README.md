@@ -65,6 +65,11 @@ and a quarter of "not you", so as not to cut your own voice). Setup: `uv sync --
 `%APPDATA%\CleanMyMic\voiceprint.npz`, never sent anywhere, and *Delete my voiceprint* removes it. The model weights are not
 part of this repository (licence unsettled). Offline numbers and limits: `docs/results.md`, Phase 2.
 
+**Test recording (opt-in)**: the tray item *Record test audio...* saves, on this PC only, the raw microphone, the processed output and a
+log of the voice filter's decisions into `%APPDATA%\CleanMyMic\recordings\`, so a real situation can be replayed and the filter tuned
+on it. It asks for confirmation first (it records everyone near the microphone), stops by itself after 10 minutes, and *Delete test
+recordings* removes the files. Details and a 5-minute protocol: `docs/test-recording.md`.
+
 ## Packaging (maintainers)
 ```powershell
 uv sync --extra phase2                                       # PyInstaller (dev group) + onnxruntime for the voice filter

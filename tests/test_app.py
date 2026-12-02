@@ -28,6 +28,21 @@ class FakeEngine:
     def gate_tap(self, on):
         self.gate_tap_on = on
 
+    def tap_start(self, dir, max_seconds):
+        import pathlib
+
+        self.tap_args = (dir, max_seconds)
+        self.tap_running = True
+        d = pathlib.Path(dir)
+        d.mkdir(parents=True, exist_ok=True)
+        raw, out = d / "tap_1_raw.wav", d / "tap_1_out.wav"
+        raw.write_bytes(b"RIFF")
+        out.write_bytes(b"RIFF")
+        return str(raw), str(out)
+
+    def tap_stop(self):
+        self.tap_running = False
+
     def read_gate_audio(self):
         import numpy as np
 
@@ -283,8 +298,8 @@ def test_menu_is_built_from_the_app_state_and_its_actions_work():
     try:
         menu = ui._build_menu()
         actions = dict(ui._menu_actions)
-        # microphone x2 (virtual devices hidden), noise, monitor, restart, folder, language x6 (system + 5), quit
-        assert len(actions) == 2 + 1 + 6 + 1 + 3
+        # microphone x2 (virtual devices hidden), noise, monitor, test recording, restart, folder, language x6 (system + 5), quit
+        assert len(actions) == 2 + 1 + 6 + 1 + 4
         ids = sorted(actions)
         actions[ids[2]]()  # "Noise cancellation"
         assert app.s.enabled is False
@@ -564,3 +579,107 @@ def test_cable_capture_name_follows_the_output_setting():
     assert app.cable_capture_name() == "CABLE-A Output (VB-Audio Cable A)"
     app.s.output = "Speakers"
     assert app.cable_capture_name() == "CABLE Output"
+
+
+# ---- test recording ------------------------------------------------------------------------------
+
+
+def rec_app(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    app = make_app()
+    assert app.start()
+    return app
+
+
+def read_events(app):
+    import csv
+
+    with open(app.rec_files[2], encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def test_test_recording_writes_the_events_file_and_finishes_the_tap(tmp_path, monkeypatch):
+    app = rec_app(tmp_path, monkeypatch)
+    eng = FakeEngine.instances[-1]
+    assert not app.recording and app.stop_test_recording() is None
+    assert app.start_test_recording(max_seconds=60)
+    assert app.recording and eng.tap_running
+    assert eng.tap_args == (str(tmp_path / "CleanMyMic" / "recordings"), 60.0)
+    assert not app.start_test_recording()  # already recording
+    app.set_enabled(False)
+    files = app.stop_test_recording()
+    assert files == app.rec_files and not app.recording and not eng.tap_running
+    rows = read_events(app)
+    assert [r["kind"] for r in rows] == ["start", "cancellation"]
+    assert "cancellation ON" in rows[0]["note"] and rows[1]["note"] == "OFF"
+    assert str(tmp_path / "CleanMyMic" / "recordings") in app.rec_message
+
+
+def test_test_recording_logs_the_gate_decisions(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    app = rec_app(tmp_path, monkeypatch)
+    app.gate = SimpleNamespace(on_hop=None, p=SimpleNamespace(close_thr=0.22, open_thr=0.29))
+    assert app.start_test_recording()
+    assert app.gate.on_hop is not None  # an already running gate is hooked up
+    app.gate.on_hop(0.31, -30.2, -31.0, False, 1.0)
+    app.gate.on_hop(None, None, None, True, 0.056)
+    app.stop_test_recording()
+    assert app.gate.on_hop is None
+    rows = read_events(app)
+    assert [r["kind"] for r in rows] == ["start", "gate_on", "hop", "hop"]
+    assert rows[2]["score"] == "0.310" and rows[2]["closed"] == "0" and rows[2]["gain"] == "1.000"
+    assert rows[3]["score"] == "" and rows[3]["closed"] == "1" and rows[3]["gain"] == "0.056"
+    assert "close 0.22 open 0.29" in rows[1]["note"]
+
+
+def test_test_recording_stops_at_the_deadline_and_when_the_engine_restarts(tmp_path, monkeypatch):
+    app = rec_app(tmp_path, monkeypatch)
+    assert app.start_test_recording(max_seconds=30)
+    app.health_check(now=time.monotonic() + 5)
+    assert app.recording  # not yet
+    app.health_check(now=time.monotonic() + 60)
+    assert not app.recording
+    assert app.start_test_recording()
+    first = FakeEngine.instances[-1]
+    app.restart()  # a restart must finish the files before the engine goes away
+    assert not app.recording and not first.tap_running
+
+
+def test_test_recording_needs_a_microphone_and_reports_failures(tmp_path, monkeypatch):
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    app = make_app(fail_start=True)
+    assert not app.start()
+    assert not app.start_test_recording() and not app.recording and app.rec_message
+    app = rec_app(tmp_path, monkeypatch)
+
+    def broken(*_):
+        raise RuntimeError("disk full")
+
+    FakeEngine.instances[-1].tap_start = broken
+    assert not app.start_test_recording() and not app.recording and "disk full" in app.rec_message
+
+
+def test_test_recording_keeps_the_microphone_when_no_call_app_uses_it(tmp_path, monkeypatch):
+    app = rec_app(tmp_path, monkeypatch)
+    app.s.release_mic_when_idle = True
+    app.cable_consumers = lambda: 0  # nobody uses CABLE Output
+    assert not app._wants_engine()
+    assert app.start_test_recording()
+    assert app._wants_engine()
+    app.stop_test_recording()
+    assert not app._wants_engine()
+
+
+def test_delete_recordings_only_touches_its_own_files_and_not_while_recording(tmp_path, monkeypatch):
+    app = rec_app(tmp_path, monkeypatch)
+    d = app.recordings_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    for name in ("tap_5_raw.wav", "tap_5_out.wav", "tap_5_events.csv", "notes.txt", "tap_other.bin"):
+        (d / name).write_bytes(b"x")
+    assert len(app.list_recordings()) == 3
+    assert app.start_test_recording()
+    assert app.delete_recordings() == 0  # never while recording
+    app.stop_test_recording()
+    assert app.delete_recordings() >= 3  # the three old files (+ the fake tap's own)
+    assert sorted(p.name for p in d.iterdir()) == ["notes.txt", "tap_other.bin"]

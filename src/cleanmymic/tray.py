@@ -239,6 +239,7 @@ class TrayUI:
         self._warned = False
         self._shown_enrol_message = ""
         self._shown_model_message = ""
+        self._shown_rec_message = ""
         from .record_dialog import (
             RecordDialog,  # imports this module's ctypes prototypes: not at the top
         )
@@ -317,6 +318,9 @@ class TrayUI:
         state = self._state_of(st)
         if self.app.enrol_progress is not None:
             tip = "CleanMyMic: " + t("tray.recording_tip", pct=f"{100 * self.app.enrol_progress:.0f}")
+        elif self.app.recording:
+            mm, ss = divmod(int(self.app.recording_elapsed()), 60)
+            tip = "CleanMyMic: " + t("tray.rec_tip", time=f"{mm}:{ss:02d}")
         else:
             tip = "CleanMyMic: " + st.summary() + (t("tray.tip_warning") if st.warnings else "")
         if st.warnings and not self._warned:
@@ -327,6 +331,10 @@ class TrayUI:
             self._shown_enrol_message = self.app.enrol_message
             if self._shown_enrol_message and self._shown_enrol_message != self._record_dialog.shown_message:
                 self.balloon("CleanMyMic", self._shown_enrol_message)
+        if self.app.rec_message != self._shown_rec_message:
+            self._shown_rec_message = self.app.rec_message
+            if self._shown_rec_message:
+                self.balloon("CleanMyMic", self._shown_rec_message)
         if self.app.model_message != self._shown_model_message and self.app.model_progress is None:
             self._shown_model_message = self.app.model_message
             if self._shown_model_message:
@@ -424,6 +432,15 @@ class TrayUI:
                 add(menu, t("menu.delete_voiceprint"), app.delete_voiceprint, icon=icons.glyph("delete"))
         add(menu, t("menu.monitor"), lambda: app.set_monitor(not app.s.monitor), checked=bool(app.s.monitor),
             icon=icons.glyph("monitor", checked=bool(app.s.monitor)))
+        # Test recording (opt-in, local files): started only after an explicit confirmation, stopped with one click.
+        if app.recording:
+            mm, ss = divmod(int(app.recording_elapsed()), 60)
+            add(menu, t("menu.rec_stop", time=f"{mm}:{ss:02d}"), app.stop_test_recording, checked=True,
+                icon=icons.glyph("record", checked=True))
+        else:
+            add(menu, t("menu.rec_start"), self._start_test_recording, icon=icons.glyph("record"))
+            if app.list_recordings():
+                add(menu, t("menu.rec_delete"), self._delete_recordings, icon=icons.glyph("delete"))
         user32.AppendMenuW(menu, MF_SEPARATOR, 0, None)
         if autostart.is_frozen():
             enabled = autostart.is_enabled()
@@ -451,6 +468,29 @@ class TrayUI:
                 self.app.start_model_download()
 
         threading.Thread(target=run, name="cmm-model-dialog", daemon=True).start()
+
+    def _start_test_recording(self) -> None:
+        """Ask first (it writes the voices near the microphone to disk), then record."""
+        from .app import TEST_RECORDING_MAX_S
+
+        def run() -> None:
+            text = t("rec.confirm", minutes=int(TEST_RECORDING_MAX_S // 60), folder=self.app.recordings_dir())
+            if user32.MessageBoxW(None, text, t("rec.confirm_title"), 0x4 | 0x20) == 6:  # MB_YESNO | MB_ICONQUESTION, IDYES
+                self.app.start_test_recording()
+
+        threading.Thread(target=run, name="cmm-rec-dialog", daemon=True).start()
+
+    def _delete_recordings(self) -> None:
+        """Permanent deletion: confirm what will go (how many files, where) before doing it."""
+        def run() -> None:
+            files = self.app.list_recordings()
+            if not files:
+                return
+            text = t("rec.delete_confirm", count=len(files), folder=self.app.recordings_dir())
+            if user32.MessageBoxW(None, text, t("rec.confirm_title"), 0x4 | 0x30) == 6:  # MB_YESNO | MB_ICONWARNING, IDYES
+                self.app.delete_recordings()
+
+        threading.Thread(target=run, name="cmm-rec-delete", daemon=True).start()
 
     def _record_voice(self) -> None:
         """Open the recording window (what to read, progress in percent, Cancel); closing it cancels the recording."""

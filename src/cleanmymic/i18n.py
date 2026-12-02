@@ -101,6 +101,13 @@ STRINGS: dict[str, dict[str, str]] = {
                          "Grabando la voz... {pct} % (mostrar ventana)"),
     "menu.delete_voiceprint": _s("Delete my voiceprint", "Elimina la mia impronta vocale", "Meinen Stimmabdruck löschen",
                                  "Supprimer mon empreinte vocale", "Eliminar mi huella de voz"),
+    "menu.rec_start": _s("Record test audio...", "Registra audio di prova...", "Testaufnahme starten...",
+                         "Enregistrer un audio de test...", "Grabar audio de prueba..."),
+    "menu.rec_stop": _s("Stop test recording ({time})", "Ferma la registrazione di prova ({time})",
+                        "Testaufnahme beenden ({time})", "Arrêter l'enregistrement de test ({time})",
+                        "Detener la grabación de prueba ({time})"),
+    "menu.rec_delete": _s("Delete test recordings", "Elimina le registrazioni di prova", "Testaufnahmen löschen",
+                          "Supprimer les enregistrements de test", "Eliminar las grabaciones de prueba"),
     "menu.autostart": _s("Start with Windows", "Avvia con Windows", "Mit Windows starten", "Démarrer avec Windows",
                          "Iniciar con Windows"),
     "menu.restart": _s("Restart audio engine", "Riavvia il motore audio", "Audio-Engine neu starten",
@@ -229,6 +236,49 @@ STRINGS: dict[str, dict[str, str]] = {
     "tray.recording_tip": _s("Recording your voice: {pct}%", "Registrazione della voce: {pct}%",
                              "Stimme wird aufgenommen: {pct} %", "Enregistrement de la voix : {pct} %",
                              "Grabando la voz: {pct} %"),
+    "tray.rec_tip": _s("Recording test audio: {time}", "Registrazione audio di prova: {time}",
+                       "Testaufnahme läuft: {time}", "Enregistrement de test : {time}", "Grabando audio de prueba: {time}"),
+    "rec.confirm_title": _s("Record test audio", "Registra audio di prova", "Testaufnahme", "Enregistrement de test",
+                            "Grabación de prueba"),
+    "rec.confirm": _s(
+        "This saves, on this PC only, what your microphone hears: the raw sound and the processed sound, plus a log of "
+        "what the voice filter decided. Anyone speaking near you is recorded too, so ask them first.\n\n"
+        "It stops by itself after {minutes} minutes, or when you stop it from the menu. Nothing is sent anywhere. "
+        "The files go in:\n{folder}\n\nStart recording?",
+        "Salva, solo su questo PC, ciò che sente il microfono: il suono grezzo e quello elaborato, più un registro di ciò "
+        "che ha deciso il filtro delle voci. Chi parla vicino a te viene registrato a sua volta: chiedi prima il suo "
+        "consenso.\n\nSi ferma da sola dopo {minutes} minuti, o quando la fermi dal menu. Non viene inviato nulla "
+        "da nessuna parte. I file vanno in:\n{folder}\n\nAvviare la registrazione?",
+        "Speichert nur auf diesem PC, was Ihr Mikrofon hört: den Rohton und den verarbeiteten Ton sowie ein Protokoll der "
+        "Entscheidungen des Stimmfilters. Wer neben Ihnen spricht, wird ebenfalls aufgenommen; fragen Sie vorher um "
+        "Erlaubnis.\n\nDie Aufnahme endet von selbst nach {minutes} Minuten oder wenn Sie sie im Menü beenden. Es wird "
+        "nichts versendet. Die Dateien liegen in:\n{folder}\n\nAufnahme starten?",
+        "Enregistre, sur ce PC uniquement, ce que le microphone entend : le son brut et le son traité, plus un journal "
+        "des décisions du filtre de voix. Les personnes qui parlent près de vous sont enregistrées aussi : demandez-leur "
+        "d'abord.\n\nL'enregistrement s'arrête seul après {minutes} minutes, ou quand vous l'arrêtez depuis le menu. "
+        "Rien n'est envoyé. Les fichiers vont dans :\n{folder}\n\nDémarrer l'enregistrement ?",
+        "Guarda, solo en este PC, lo que oye el micrófono: el sonido sin procesar y el procesado, más un registro de lo "
+        "que decidió el filtro de voces. Quien hable cerca de ti también queda grabado: pídele permiso antes.\n\n"
+        "Se detiene sola tras {minutes} minutos, o cuando la detengas desde el menú. No se envía nada a ningún sitio. "
+        "Los archivos van a:\n{folder}\n\n¿Iniciar la grabación?"),
+    "rec.saved": _s("Test recording saved in {folder}", "Registrazione di prova salvata in {folder}",
+                    "Testaufnahme gespeichert in {folder}", "Enregistrement de test sauvegardé dans {folder}",
+                    "Grabación de prueba guardada en {folder}"),
+    "rec.no_mic": _s("Cannot record: the microphone is not available.", "Impossibile registrare: il microfono non è disponibile.",
+                     "Aufnahme nicht möglich: Das Mikrofon ist nicht verfügbar.",
+                     "Enregistrement impossible : le microphone n'est pas disponible.",
+                     "No se puede grabar: el micrófono no está disponible."),
+    "rec.failed": _s("Cannot record: {error}", "Impossibile registrare: {error}", "Aufnahme nicht möglich: {error}",
+                     "Enregistrement impossible : {error}", "No se puede grabar: {error}"),
+    "rec.delete_confirm": _s(
+        "Permanently delete the {count} test recording files in {folder}? This cannot be undone.",
+        "Eliminare definitivamente i {count} file delle registrazioni di prova in {folder}? L'operazione non si può annullare.",
+        "Die {count} Dateien der Testaufnahmen in {folder} endgültig löschen? Das lässt sich nicht rückgängig machen.",
+        "Supprimer définitivement les {count} fichiers d'enregistrements de test dans {folder} ? Cette action est irréversible.",
+        "¿Eliminar definitivamente los {count} archivos de grabaciones de prueba en {folder}? No se puede deshacer."),
+    "rec.deleted": _s("Test recordings deleted ({count} files).", "Registrazioni di prova eliminate ({count} file).",
+                      "Testaufnahmen gelöscht ({count} Dateien).", "Enregistrements de test supprimés ({count} fichiers).",
+                      "Grabaciones de prueba eliminadas ({count} archivos)."),
     "enrol.cannot": _s("Cannot record: {reason}", "Impossibile registrare: {reason}", "Aufnahme nicht möglich: {reason}",
                        "Enregistrement impossible : {reason}", "No se puede grabar: {reason}"),
     "enrol.no_mic": _s("Cannot record: the microphone is not running.", "Impossibile registrare: il microfono non è attivo.",

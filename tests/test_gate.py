@@ -237,3 +237,22 @@ def test_take_summary_reports_scores_and_closures_and_resets():
     n, median, p10, closes = r.take_summary()
     assert n > 10 and median is not None and p10 is not None and p10 <= median and closes == 1
     assert r.take_summary() == (0, None, None, 0)
+
+
+def test_on_hop_observer_sees_every_decision_and_cannot_break_the_gate():
+    eng = FakeGateEngine()
+    vp = VoicePrint(embedding=np.array([1.0, 0.0], dtype=np.float32), close_thr=0.3, open_thr=0.4)
+    r = GateRunner(eng, FakeEmbedder(), vp, GateParams())
+    seen = []
+    r.on_hop = lambda score, level, window, closed, gain: seen.append((score, closed, gain))
+    feed(r, speech(0.1, 3.0))
+    feed(r, speech(0.03, 4.0, seed=1))
+    assert len(seen) == r.total_s / r.p.hop_s and any(c for _, c, _ in seen) and any(not c for _, c, _ in seen)
+    assert all(0.0 < g <= 1.0 for _, _, g in seen)
+
+    def boom(*_):
+        raise RuntimeError("observer failed")
+
+    r.on_hop = boom
+    feed(r, speech(0.1, 2.0))  # the gate keeps deciding
+    assert r.error == "" and eng.gains

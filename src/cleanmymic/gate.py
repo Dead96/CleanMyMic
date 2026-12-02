@@ -23,6 +23,7 @@ import contextlib
 import logging
 import threading
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -250,6 +251,9 @@ class GateRunner:
         self.last_embed_ms = 0.0
         self._scores: list[float] = []  # scores since the last `take_summary`, for the log
         self._closes = 0
+        # Optional observer called after every decision with (score, level_db, window_db, closed, gain); used by the test
+        # recording to log what the gate decided. It must never break the gate.
+        self.on_hop: Callable[[float | None, float | None, float | None, bool, float], None] | None = None
         self._buf = np.zeros(0, dtype=np.float32)
         self._pending = 0
 
@@ -322,7 +326,11 @@ class GateRunner:
             self._scores.append(score)
         if closed and not was:
             self._closes += 1
-        self.engine.set_gate_gain(self.logic.gain())
+        gain = self.logic.gain()
+        self.engine.set_gate_gain(gain)
+        if self.on_hop is not None:
+            with contextlib.suppress(Exception):
+                self.on_hop(score, level, window_db, closed, gain)
         self.total_s += self.p.hop_s
         self.closed_s += self.p.hop_s if closed else 0.0
         if closed != was:
